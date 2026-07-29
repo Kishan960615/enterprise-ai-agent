@@ -17,7 +17,9 @@ const tokenSchema = z.object({
 const meSchema = z.object({
   id: z.string(),
   display_name: z.string(),
-  workspaces: z.array(z.object({ id: z.string(), name: z.string(), role: z.string() })),
+  workspaces: z.array(
+    z.object({ id: z.string(), name: z.string(), role: z.string() }),
+  ),
 });
 
 export async function login(email: string, password: string): Promise<Session> {
@@ -26,7 +28,8 @@ export async function login(email: string, password: string): Promise<Session> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
-  if (!tokenResponse.ok) throw new Error("Unable to sign in with those credentials.");
+  if (!tokenResponse.ok)
+    throw new Error("Unable to sign in with those credentials.");
   const tokens = tokenSchema.parse(await tokenResponse.json());
   const meResponse = await fetch(`${API_URL}/auth/me`, {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
@@ -59,10 +62,33 @@ export async function api<T>(
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-    throw new Error(payload?.error?.message ?? payload?.detail ?? "Request failed.");
+    throw new Error(
+      payload?.error?.message ?? payload?.detail ?? "Request failed.",
+    );
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+export async function download(
+  session: Session,
+  path: string,
+  filename: string,
+): Promise<void> {
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`,
+      "X-Workspace-ID": session.workspaceId,
+    },
+  });
+  if (!response.ok) throw new Error("Unable to download this file.");
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 export { API_URL };

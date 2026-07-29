@@ -22,6 +22,20 @@ from enterprise_agent.schemas import MemoryCreate
 router = APIRouter(tags=["resources"])
 
 
+def artifact_payload(item: Artifact) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "kind": item.kind,
+        "filename": item.filename,
+        "media_type": item.media_type,
+        "size_bytes": item.size_bytes,
+        "sha256": item.sha256,
+        "created_by_run_id": item.run_id,
+        "metadata": item.metadata_json,
+        "created_at": item.created_at,
+    }
+
+
 @router.get("/tools")
 async def list_tools(
     context: WorkspaceContext = Depends(workspace_context),
@@ -46,6 +60,23 @@ async def list_tools(
     }
 
 
+@router.get("/artifacts")
+async def list_artifacts(
+    context: WorkspaceContext = Depends(workspace_context),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    rows = await session.scalars(
+        select(Artifact)
+        .where(
+            Artifact.workspace_id == context.workspace_id,
+            Artifact.status == "active",
+        )
+        .order_by(Artifact.created_at.desc())
+        .limit(100)
+    )
+    return {"items": [artifact_payload(item) for item in rows.all()]}
+
+
 @router.get("/artifacts/{artifact_id}")
 async def get_artifact(
     artifact_id: UUID,
@@ -61,16 +92,7 @@ async def get_artifact(
     )
     if not item:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Resource not found")
-    return {
-        "id": item.id,
-        "kind": item.kind,
-        "filename": item.filename,
-        "media_type": item.media_type,
-        "size_bytes": item.size_bytes,
-        "sha256": item.sha256,
-        "created_by_run_id": item.run_id,
-        "created_at": item.created_at,
-    }
+    return artifact_payload(item)
 
 
 @router.get("/artifacts/{artifact_id}/content")
