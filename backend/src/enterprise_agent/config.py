@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = Field(default=7, ge=1, le=30)
     llm_provider: Literal["fake", "openai"] = "fake"
     openai_api_key: str | None = None
+    openai_model: str = "gpt-5.6-sol"
+    openai_reasoning_effort: Literal["none", "low", "medium", "high", "xhigh", "max"] = "medium"
+    openai_timeout_seconds: float = Field(default=60, ge=5, le=300)
     allowed_http_hosts: str = "api.worldbank.org"
     max_run_steps: int = Field(default=20, ge=1, le=100)
     max_run_seconds: int = Field(default=300, ge=10, le=3600)

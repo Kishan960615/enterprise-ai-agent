@@ -1,6 +1,9 @@
 import pytest
 
 from enterprise_agent.planning.domain import PlanSpec, PlanValidationError, validate_plan
+from enterprise_agent.runtime.service import normalize_plan_risks
+from enterprise_agent.tools.base import ToolRegistry
+from enterprise_agent.tools.builtins import CalculatorTool
 
 
 def test_valid_plan() -> None:
@@ -77,3 +80,30 @@ def test_unknown_tool_is_rejected() -> None:
     )
     with pytest.raises(PlanValidationError, match="not allowed"):
         validate_plan(plan, set())
+
+
+def test_tool_metadata_overrides_model_supplied_risk() -> None:
+    plan = PlanSpec.model_validate(
+        {
+            "goal": "Calculate",
+            "steps": [
+                {
+                    "id": "s1",
+                    "title": "Calculate",
+                    "kind": "tool",
+                    "tool": "calculator.evaluate",
+                    "depends_on": [],
+                    "inputs": {"expression": "2 + 2"},
+                    "expected_output": "4",
+                    "risk": "high",
+                }
+            ],
+            "completion_criteria": ["The answer is returned"],
+        }
+    )
+    registry = ToolRegistry()
+    registry.register(CalculatorTool())
+
+    normalized = normalize_plan_risks(plan, registry)
+
+    assert normalized.steps[0].risk == "low"

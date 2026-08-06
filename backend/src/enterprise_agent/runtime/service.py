@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from enterprise_agent.artifacts.service import ArtifactService
 from enterprise_agent.config import Settings
-from enterprise_agent.llm.fake import FakeLLMProvider
+from enterprise_agent.llm.base import LLMProvider
+from enterprise_agent.llm.factory import build_provider
 from enterprise_agent.models import (
     AgentVersion,
     ApprovalRequest,
@@ -103,6 +104,15 @@ def build_registry(session: AsyncSession, settings: Settings) -> ToolRegistry:
     ):
         registry.register(tool)
     return registry
+
+
+def normalize_plan_risks(spec: PlanSpec, registry: ToolRegistry) -> PlanSpec:
+    """Replace model-supplied risk labels with authoritative tool metadata."""
+    payload = spec.model_dump()
+    for step in payload["steps"]:
+        if step["kind"] == "tool" and step["tool"]:
+            step["risk"] = registry.get(step["tool"], "1.0.0").metadata.risk.value
+    return PlanSpec.model_validate(payload)
 
 
 async def persist_plan(session: AsyncSession, run: Run, spec: PlanSpec) -> Plan:
@@ -289,15 +299,16 @@ async def process_run(session: AsyncSession, settings: Settings, run_id: UUID) -
         await session.commit()
         return
 
-    provider = FakeLLMProvider()
     version = await session.get(AgentVersion, run.agent_version_id)
     if not version:
         raise RuntimeError("Agent version is missing")
+    registry = build_registry(session, settings)
+    provider = build_provider(settings, version, registry)
     allowed = {item["name"] for item in version.allowed_tools_json}
     run.status = "planning"
     run.started_at = run.started_at or utcnow()
     await append_event(session, run, "run.started", {"status": "planning"})
-    spec = await provider.create_plan(run.objective)
+    spec = normalize_plan_risks(await provider.create_plan(run.objective), registry)
     validate_plan(spec, allowed, int(run.budgets_json.get("max_steps", settings.max_run_steps)))
     plan = await persist_plan(session, run, spec)
     await save_checkpoint(session, run, "plan_validated", {"plan_revision": plan.revision})
@@ -345,19 +356,25 @@ async def resume_after_approval(
     if not run or not approval or run.pending_approval_id != approval.id:
         return
     if approval.status == "rejected":
+        version = await session.get(AgentVersion, run.agent_version_id)
+        if not version:
+            raise RuntimeError("Agent version is missing")
         run.pending_approval_id = None
         run.status = "running"
         observations = await load_observations(session, run.id)
         await finish_run(
             session,
             run,
-            FakeLLMProvider(),
+            build_provider(settings, version, build_registry(session, settings)),
             observations,
             "rejected; no delivery performed",
         )
         return
     if approval.status != "approved":
         return
+    version = await session.get(AgentVersion, run.agent_version_id)
+    if not version:
+        raise RuntimeError("Agent version is missing")
     plan = await session.scalar(
         select(Plan).where(Plan.run_id == run.id, Plan.revision == run.active_plan_revision)
     )
@@ -384,7 +401,7 @@ async def resume_after_approval(
     await finish_run(
         session,
         run,
-        FakeLLMProvider(),
+        build_provider(settings, version, build_registry(session, settings)),
         observations,
         "simulated delivery completed",
     )
@@ -404,7 +421,7 @@ async def load_observations(session: AsyncSession, run_id: UUID) -> list[dict[st
 async def finish_run(
     session: AsyncSession,
     run: Run,
-    provider: FakeLLMProvider,
+    provider: LLMProvider,
     observations: list[dict[str, Any]],
     delivery_status: str,
 ) -> None:

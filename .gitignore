@@ -16,6 +16,8 @@ frontend/dist/
 frontend/*.tsbuildinfo
 artifacts/*
 !artifacts/.gitkeep
+backend/artifacts/*
+!backend/artifacts/.gitkeep
 postgres_data/
 redis_data/
 .idea/

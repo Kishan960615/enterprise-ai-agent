@@ -33,7 +33,7 @@ jobs:
         working-directory: backend
     env:
       APP_ENV: test
-      APP_SECRET_KEY: ci-only-secret-key-do-not-use
+      APP_SECRET_KEY: ci-only-secret-key-do-not-use-32-bytes
       DATABASE_URL: postgresql+asyncpg://agent:agent@localhost:5432/agent
       REDIS_URL: redis://localhost:6379/0
     steps:

@@ -5,8 +5,22 @@
 ![React](https://img.shields.io/badge/React-19-61DAFB)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1)
 ![License](https://img.shields.io/badge/License-MIT-17201d)
+[![CI](https://github.com/Kishan960615/enterprise-ai-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Kishan960615/enterprise-ai-agent/actions/workflows/ci.yml)
 
 Relay is a production-oriented platform for building, running, supervising, and auditing tool-using AI agents. It demonstrates durable multi-step execution, deterministic policy enforcement, human approval gates, tenant isolation, citations, artifacts, and a polished live operations console.
+
+![Completed supervised agent run](docs/images/supervised-run.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/approval-inbox.png" alt="Operator approval inbox" /></td>
+    <td width="50%"><img src="docs/images/artifacts.png" alt="Generated artifact library" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Argument-bound approval gate</strong></td>
+    <td align="center"><strong>Tenant-authorized artifacts</strong></td>
+  </tr>
+</table>
 
 ## Why it is different
 
@@ -38,6 +52,9 @@ flowchart LR
     API --> Redis[("Redis / ARQ")]
     Redis --> Worker["Durable worker"]
     Worker --> Runtime["Agent runtime"]
+    Runtime --> Provider{"Provider policy"}
+    Provider --> Demo["Deterministic provider"]
+    Provider --> OpenAI["OpenAI Responses API"]
     Runtime --> Planner["Typed planner"]
     Runtime --> Policy["Policy + approvals"]
     Runtime --> Tools["Governed tools"]
@@ -52,7 +69,8 @@ flowchart LR
 - Multi-tenant JWT authentication with rotating hashed refresh tokens.
 - Role model: member, operator, workspace administrator.
 - Immutable versioned agent definitions.
-- Deterministic fake provider for offline demos and CI.
+- Configurable OpenAI Responses API provider with strict Pydantic planning output.
+- Deterministic provider retained for offline demos and CI.
 - Typed, acyclic plan validation.
 - PostgreSQL-authoritative runs, plans, steps, checkpoints, events, and audit records.
 - Redis/ARQ asynchronous execution.
@@ -93,6 +111,19 @@ All use `DemoPass123!` in development:
 
 Run a workflow as the member, sign out when it pauses, then sign in as the operator to approve or reject the exact action.
 
+### Optional OpenAI provider
+
+Offline mode is the default. To use real model-backed planning and synthesis, set:
+
+```dotenv
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your-api-key
+OPENAI_MODEL=gpt-5.6-sol
+OPENAI_REASONING_EFFORT=medium
+```
+
+The adapter uses the OpenAI Responses API, disables response storage, parses plans directly into the typed `PlanSpec`, and replaces model-supplied risk labels with authoritative tool metadata before execution. See the official [model guidance](https://developers.openai.com/api/docs/guides/latest-model) for current model selection.
+
 ## Development
 
 Backend:
@@ -120,6 +151,7 @@ make format-check
 make lint
 make typecheck
 make test
+make test-integration
 ```
 
 ## Security model
@@ -148,7 +180,6 @@ evals/               Deterministic agent scenarios
 
 ## Roadmap
 
-- Provider-backed planning through the included abstraction.
 - External Enterprise RAG connector.
 - OIDC/SAML and SCIM.
 - Isolated remote tool runners.

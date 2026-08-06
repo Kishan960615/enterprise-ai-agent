@@ -26,7 +26,7 @@ stateDiagram-v2
     Running --> Cancelled
 ```
 
-The deterministic demo provider emits a typed plan. The validator rejects cycles, unknown dependencies, unauthorized tools, and excess steps. The worker persists plan revisions and graph checkpoints, advances ready steps, and emits ordered events.
+The provider boundary supports both a deterministic offline implementation and an OpenAI Responses API implementation. OpenAI planning uses strict Pydantic structured output. Regardless of provider, deterministic code replaces model-supplied risk labels with authoritative tool metadata, then rejects cycles, unknown dependencies, unauthorized tools, and excess steps. The worker persists plan revisions and graph checkpoints, advances ready steps, and emits ordered events.
 
 ## Approval binding
 
@@ -50,7 +50,7 @@ sequenceDiagram
 
 - `api`: transport and response mapping.
 - `planning`: provider-independent plan schema and validation.
-- `llm`: provider protocol and deterministic adapter.
+- `llm`: provider protocol, selection factory, deterministic adapter, and OpenAI Responses API adapter.
 - `runtime`: execution, checkpoints, events, approval interrupts.
 - `tools`: registry, policy, built-in adapters.
 - `artifacts`: opaque local storage adapter.
